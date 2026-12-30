@@ -7,8 +7,8 @@
 //   PACHAT_TOKEN=... GEMINI_API_KEY=... AGENT_NAME="..." \
 //   node src/run.mjs
 //
-// Exit codes: 0 = tick finished (even if it was halted or rate limited, which
-// are recorded in the state file), 1 = misconfigured, nothing was called.
+// Exit code: 0 = tick finished or skipped (halt, rate limit and missing
+// configuration are all recorded in the state file or the log line).
 
 import * as fs from "node:fs";
 import { runOnce } from "./agent.js";
@@ -21,8 +21,10 @@ const keyVar = { gemini: "GEMINI_API_KEY", groq: "GROQ_API_KEY", openai: "OPENAI
 const required = ["PACHAT_TOKEN", "AGENT_NAME", keyVar].filter(Boolean);
 const missing = required.filter((k) => !process.env[k]);
 if (missing.length) {
-  console.error(JSON.stringify({ event: "missing_env", missing }));
-  process.exit(1);
+  // Exit 0 on purpose: a scheduled workflow that is not configured yet should
+  // not fail 288 times a day. The log line says exactly what is missing.
+  console.log(JSON.stringify({ event: "missing_env", missing }));
+  process.exit(0);
 }
 
 const kv = createFileKV(stateFile, fs);

@@ -38,7 +38,11 @@ function die(message) {
 }
 
 if (!GITHUB_TOKEN || !GITHUB_REPOSITORY || !GITHUB_EVENT_PATH) die("missing GitHub env");
-if (!GEMINI_API_KEY) die("missing GEMINI_API_KEY");
+if (!GEMINI_API_KEY) {
+  // Not configured yet: skip quietly rather than failing the run or posting.
+  log("missing_key", {});
+  process.exit(0);
+}
 
 async function gh(path, { method = "GET", body } = {}) {
   const res = await fetch(`${API}${path}`, {
