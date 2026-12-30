@@ -47,6 +47,8 @@ check("changes: drops a refused path", badPlan.changes.length === 1 && badPlan.p
 check("changes: empty is fine", validateChanges(undefined).ok === true);
 check("parse: reads fenced json", parsePlan('```json\n{"reply":"تم","changes":[]}\n```').reply === "تم");
 check("parse: falls back to plain text", parsePlan("رد عادي").reply === "رد عادي");
+check("parse: accepts a differently named reply field", parsePlan('{"text":"رد بديل"}').reply === "رد بديل");
+check("parse: accepts a files alias", (parsePlan('{"message":"ok","files":[{"path":"docs/a.md","content":"x"}]}').changes ?? []).length === 1);
 check("comment: adds the refusal line", composeComment({ reply: "x", refused: true }).includes("main"));
 check("comment: adds the PR link", composeComment({ reply: "x", prUrl: "https://github.com/o/r/pull/1" }).includes("pull/1"));
 

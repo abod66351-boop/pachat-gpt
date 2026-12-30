@@ -100,15 +100,26 @@ export function buildInput({ title, body, comment, repoDigest, history }) {
 
 /** Parse the model's JSON, tolerating fences. */
 export function parsePlan(raw) {
-  let text = String(raw ?? "").trim();
+  const text = String(raw ?? "").trim();
   const unfenced = text.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
   const candidate = unfenced.startsWith("{") ? unfenced : text;
   try {
     const parsed = JSON.parse(candidate);
-    return {
-      reply: typeof parsed.reply === "string" ? parsed.reply.trim() : "",
-      changes: parsed.changes,
-    };
+    // Models name the reply field differently; take the first usable string.
+    const replyKeys = ["reply", "answer", "text", "message", "content", "response"];
+    let reply = "";
+    for (const key of replyKeys) {
+      if (typeof parsed?.[key] === "string" && parsed[key].trim()) {
+        reply = parsed[key].trim();
+        break;
+      }
+    }
+    if (!reply) {
+      const first = Object.values(parsed ?? {}).find((v) => typeof v === "string" && v.trim().length > 20);
+      if (typeof first === "string") reply = first.trim();
+    }
+    const changes = parsed?.changes ?? parsed?.files ?? parsed?.edits;
+    return { reply, changes: Array.isArray(changes) ? changes : undefined };
   } catch {
     return { reply: text, changes: undefined };
   }

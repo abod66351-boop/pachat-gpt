@@ -137,6 +137,7 @@ async function askModel({ title, body, comment, digest, history, injection }) {
       ],
       max_tokens: 1200,
       temperature: 0.4,
+      response_format: { type: "json_object" },
     }),
   });
   if (!res.ok) {
