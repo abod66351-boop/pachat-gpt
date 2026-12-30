@@ -14,7 +14,7 @@ export const PROVIDERS = {
   gemini: {
     adapter: "chat",
     base: "https://generativelanguage.googleapis.com/v1beta/openai",
-    model: "gemini-helium",
+    model: "gemini-4-hydrogen",
     keyVar: "GEMINI_API_KEY",
     modelVar: "GEMINI_MODEL",
     docs: "https://ai.google.dev/gemini-api/docs/openai",
@@ -96,9 +96,14 @@ export function resolveProvider(env) {
   }
   const apiKey = env[cfg.keyVar];
   const model = String(env[cfg.modelVar] || cfg.model).trim();
+  // A comma-separated chain: if one model is overloaded, the next one answers.
+  const chain = String(env.MODEL_CHAIN || model)
+    .split(",")
+    .map((m) => m.trim())
+    .filter(Boolean);
   // MODEL_BASE overrides the URL, which is how the test harness points at its fake server.
   const base = String(env.MODEL_BASE || cfg.base).replace(/\/+$/, "");
-  return { name, ...cfg, apiKey, model, base };
+  return { name, ...cfg, apiKey, model, chain: chain.length ? chain : [model], base };
 }
 
 async function readError(res) {
@@ -136,7 +141,7 @@ export function createModelClient({ env, fetchImpl = fetch }) {
     throw new ModelNotConfigured(`${provider.keyVar} is not set for MODEL_PROVIDER=${provider.name}`);
   }
 
-  async function chatCompletions({ instructions, input, maxOutputTokens }) {
+  async function chatCompletions({ model, instructions, input, maxOutputTokens }) {
     let res;
     try {
       res = await fetchImpl(`${provider.base}/chat/completions`, {
@@ -146,7 +151,7 @@ export function createModelClient({ env, fetchImpl = fetch }) {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          model: provider.model,
+          model,
           messages: [
             { role: "system", content: instructions },
             { role: "user", content: input },
@@ -164,7 +169,7 @@ export function createModelClient({ env, fetchImpl = fetch }) {
     return { text: String(text).trim(), usage: json?.usage ?? null };
   }
 
-  async function responses({ instructions, input, maxOutputTokens }) {
+  async function responses({ model, instructions, input, maxOutputTokens }) {
     let res;
     try {
       res = await fetchImpl(`${provider.base}/responses`, {
@@ -174,7 +179,7 @@ export function createModelClient({ env, fetchImpl = fetch }) {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          model: provider.model,
+          model,
           instructions,
           input,
           max_output_tokens: maxOutputTokens,
@@ -195,13 +200,29 @@ export function createModelClient({ env, fetchImpl = fetch }) {
     return { text: parts.join("\n").trim(), usage: json?.usage ?? null };
   }
 
+  async function generate({ instructions, input, maxOutputTokens = 800 }) {
+    let lastError = null;
+    for (const model of provider.chain) {
+      try {
+        const call = provider.adapter === "chat" ? chatCompletions : responses;
+        const out = await call({ model, instructions, input, maxOutputTokens });
+        if (out.text) return { ...out, model };
+        lastError = new ModelError(200, "empty", `${model} returned no text`);
+      } catch (err) {
+        lastError = err;
+        // A bad key or a bad request will fail on every model: stop at once.
+        if (err instanceof ModelAuthError) throw err;
+        if (err instanceof ModelError && err.status >= 400 && err.status < 500 && err.status !== 429) throw err;
+      }
+    }
+    throw lastError ?? new ModelError(0, "no_model", "model chain is empty");
+  }
+
   return {
     provider: provider.name,
-    model: provider.model,
+    model: provider.chain[0],
+    chain: provider.chain,
     keyVar: provider.keyVar,
-    generate: ({ instructions, input, maxOutputTokens = 800 }) =>
-      provider.adapter === "chat"
-        ? chatCompletions({ instructions, input, maxOutputTokens })
-        : responses({ instructions, input, maxOutputTokens }),
+    generate,
   };
 }

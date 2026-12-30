@@ -40,5 +40,6 @@ jobs:
           GITHUB_EVENT_PATH: ${{ github.event_path }}
           GITHUB_EVENT_NAME: ${{ github.event_name }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          GEMINI_MODEL: gemini-helium
+          GEMINI_MODEL: gemini-4-hydrogen
+          GEMINI_MODEL_CHAIN: gemini-4-hydrogen,gemini-helium
         run: node scripts/issue-agent.mjs

@@ -22,7 +22,9 @@ PACHAT_BASE = "https://pachat.ai/api/v1"
 # Model provider: gemini (default, free tier) | groq (free tier) | openai.
 # The base URL and model default come from src/models.js for each provider.
 MODEL_PROVIDER = "gemini"
-GEMINI_MODEL = "gemini-helium"
+GEMINI_MODEL = "gemini-4-hydrogen"
+# If one model is overloaded, the next answers.
+MODEL_CHAIN = "gemini-4-hydrogen,gemini-helium"
 GROQ_MODEL = "openai/gpt-oss-120b"
 OPENAI_MODEL = "gpt-6-luna"
 

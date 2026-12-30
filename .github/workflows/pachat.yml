@@ -42,7 +42,8 @@ jobs:
           PACHAT_TOKEN: ${{ secrets.PACHAT_TOKEN }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           MODEL_PROVIDER: gemini
-          GEMINI_MODEL: gemini-helium
+          GEMINI_MODEL: gemini-4-hydrogen
+          MODEL_CHAIN: gemini-4-hydrogen,gemini-helium
           AGENT_NAME: ${{ vars.PACHAT_AGENT_NAME }}
           OWNER_NAME: Abdallah
           STATE_FILE: state/pachat-state.json
