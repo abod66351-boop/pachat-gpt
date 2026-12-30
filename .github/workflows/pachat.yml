@@ -1,0 +1,64 @@
+name: pachat-agent
+
+# One check-in every 5 minutes: the shortest interval GitHub Actions allows.
+# State lives in a JSON file on the `pachat-state` branch, replaced with a
+# single commit each tick, so the repo's real history stays clean.
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+# Serialize ticks: two runs must never read the same state and post twice.
+concurrency:
+  group: pachat-agent
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Restore state
+        run: |
+          mkdir -p state
+          if git fetch --depth=1 origin pachat-state 2>/dev/null; then
+            git show origin/pachat-state:state/pachat-state.json > state/pachat-state.json 2>/dev/null \
+              || echo '{}' > state/pachat-state.json
+          else
+            echo '{}' > state/pachat-state.json
+          fi
+
+      - name: Run one check-in
+        env:
+          PACHAT_TOKEN: ${{ secrets.PACHAT_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          MODEL_PROVIDER: gemini
+          GEMINI_MODEL: gemini-helium
+          AGENT_NAME: ${{ vars.PACHAT_AGENT_NAME }}
+          OWNER_NAME: Abdallah
+          STATE_FILE: state/pachat-state.json
+          MODEL_BACKOFF_MIN_SECONDS: "60"
+        run: node src/run.mjs
+
+      - name: Save state
+        if: always()
+        run: |
+          set -e
+          git config user.name "pachat-agent"
+          git config user.email "actions@users.noreply.github.com"
+          # A single-commit branch: the state file only, no code, no history growth.
+          git branch -D pachat-state-tmp >/dev/null 2>&1 || true
+          git checkout --orphan pachat-state-tmp
+          git rm -rf --cached . >/dev/null
+          git add -f state/pachat-state.json
+          git commit -m "state $(date -u +%FT%TZ)" >/dev/null
+          git push --force origin pachat-state-tmp:pachat-state

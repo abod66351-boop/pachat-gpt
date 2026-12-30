@@ -1,0 +1,44 @@
+name: issue-agent
+
+# One run per issue event: a new issue, or a comment that starts with the
+# trigger word. It answers in the issue and can open a pull request; it never
+# writes to main.
+on:
+  issues:
+    types: [opened]
+  issue_comment:
+    types: [created]
+
+concurrency:
+  group: issue-agent-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+# Least privilege: read the code, reply in the issue, open a pull request.
+# issues: write is the reply channel; without it the agent cannot answer.
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+jobs:
+  answer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Answer the issue
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_EVENT_PATH: ${{ github.event_path }}
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: gemini-helium
+        run: node scripts/issue-agent.mjs
