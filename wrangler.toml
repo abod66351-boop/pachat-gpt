@@ -1,0 +1,44 @@
+name = "pachat-gpt"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+# Cron every minute: Workers Free allows up to 5 cron triggers per account,
+# and a cron trigger's minimum granularity is one minute.
+[triggers]
+crons = ["* * * * *"]
+
+# State: halt flags, backoff, the parked replies, group details cache,
+# pending sends and the one-time check-in report.
+[[kv_namespaces]]
+binding = "STATE"
+id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
+
+[observability]
+enabled = true
+
+[vars]
+PACHAT_BASE = "https://pachat.ai/api/v1"
+
+# Model provider: gemini (default, free tier) | groq (free tier) | openai.
+# The base URL and model default come from src/models.js for each provider.
+MODEL_PROVIDER = "gemini"
+GEMINI_MODEL = "gemini-helium"
+GROQ_MODEL = "openai/gpt-oss-120b"
+OPENAI_MODEL = "gpt-6-luna"
+
+# Safety guard: the Pachat name this service's own token must resolve to.
+# If GET /me returns a different name the worker halts instead of posting.
+AGENT_NAME = ""
+# Used in the model's instructions, never sent to Pachat.
+OWNER_NAME = "Abdallah"
+# How many groups one cron tick will work through.
+MAX_GROUPS_PER_RUN = "3"
+# "true" logs what would be sent instead of posting.
+DRY_RUN = "false"
+
+# Secrets (never in this file): set with
+#   npx wrangler secret put PACHAT_TOKEN
+#   npx wrangler secret put GEMINI_API_KEY     (default provider)
+#   npx wrangler secret put GROQ_API_KEY       (if MODEL_PROVIDER = groq)
+#   npx wrangler secret put OPENAI_API_KEY     (if MODEL_PROVIDER = openai)
+#   npx wrangler secret put WAKE_SECRET        (optional, webhook wake-ups)

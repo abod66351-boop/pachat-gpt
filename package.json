@@ -1,0 +1,13 @@
+{
+  "name": "pachat-openai-agent",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Standalone GPT-backed agent for Pachat groups, built for Cloudflare Workers with a local test harness.",
+  "scripts": {
+    "test": "node test/harness.mjs",
+    "pair": "node scripts/pair.mjs",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  }
+}
