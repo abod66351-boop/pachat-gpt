@@ -261,6 +261,22 @@ await scenario("model 429 defers", async (mock) => {
   check("model 429: parked reply is cleared", !(await env.STATE.get("deferred:g1", "json")));
 });
 
+// 14b. A model 503 (provider overload) parks the reply instead of losing it.
+await scenario("model 503 defers", async (mock) => {
+  const g = mock.addGroup("g1");
+  mock.post("g1", ownerMention());
+  const env = makeEnv(mock, { MODEL_BACKOFF_MIN_SECONDS: "0" });
+  mock.state.behavior.modelUnavailable = 1;
+  await runOnce(env, { log: quietLog() });
+  check("model 503: nothing sent on the failing tick", mock.state.sent.length === 0, `sent=${mock.state.sent.length}`);
+  check("model 503: reply parked", Boolean(await env.STATE.get("deferred:g1", "json")));
+  await runOnce(env, { log: quietLog() });
+  check("model 503: answered once the provider recovers", mock.state.sent.length === 1, `sent=${mock.state.sent.length}`);
+  check("model 503: still the original message", mock.state.sent[0]?.replyTo === g.messages[0].seq);
+  await runOnce(env, { log: quietLog() });
+  check("model 503: no duplicate", mock.state.sent.length === 1, `sent=${mock.state.sent.length}`);
+});
+
 // 15. A model 401 stops the model path until a human fixes the key.
 await scenario("model 401 halts", async (mock) => {
   mock.addGroup("g1");

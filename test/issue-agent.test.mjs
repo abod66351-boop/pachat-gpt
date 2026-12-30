@@ -52,7 +52,7 @@ check("comment: adds the PR link", composeComment({ reply: "x", prUrl: "https://
 
 // ---- the whole script against a fake API ----
 function startFake() {
-  const state = { comments: [], refs: [], prs: [], blobs: [], commits: [], modelCalls: 0, modelReply: '{"reply":"تم، هبص على الحاجة دي."}' };
+  const state = { comments: [], refs: [], prs: [], blobs: [], commits: [], modelCalls: 0, failTimes: 0, modelReply: '{"reply":"تم، هبص على الحاجة دي."}' };
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, "http://127.0.0.1");
     const send = (status, body) => {
@@ -69,6 +69,10 @@ function startFake() {
     if (url.pathname.endsWith("/chat/completions")) {
       state.modelCalls += 1;
       await readBody();
+      if (state.failTimes > 0) {
+        state.failTimes -= 1;
+        return send(503, { error: { code: 503, message: "high demand" } });
+      }
       return send(200, { choices: [{ message: { content: state.modelReply } }] });
     }
     if (url.pathname.endsWith("/comments") && req.method === "POST") {
@@ -208,6 +212,17 @@ const issuePayload = (body) => ({
   });
   check("trigger: model called once", fake.state.modelCalls === 1, `${fake.state.modelCalls}`);
   check("trigger: answered", fake.state.comments.length === 1);
+  await fake.close();
+}
+
+// 6. A transient 503 is retried, and the real answer is posted once.
+{
+  const fake = await startFake();
+  fake.state.failTimes = 1;
+  const run = await runScript(fake, issuePayload("عايز رأيك في شاشة التقدم"));
+  check("retry: exits 0", run.code === 0, run.stderr.slice(0, 200));
+  check("retry: two model attempts", fake.state.modelCalls === 2, `${fake.state.modelCalls}`);
+  check("retry: one real answer, no apology", fake.state.comments.length === 1 && !fake.state.comments[0].includes("مشكلة"), fake.state.comments[0]?.slice(0, 40));
   await fake.close();
 }
 

@@ -20,6 +20,7 @@
 import { PachatAuthError, PachatRateLimit, PachatError, createPachatClient } from "./pachat.js";
 import {
   ModelAuthError,
+  ModelError,
   ModelNotConfigured,
   ModelRateLimit,
   createModelClient,
@@ -280,6 +281,13 @@ async function generate({ model, details, messages, target, me, ownerName, log }
   } catch (err) {
     if (err instanceof ModelRateLimit) return { ok: false, rateLimited: true, retryAfterMs: err.retryAfterMs };
     if (err instanceof ModelAuthError) return { ok: false, auth: true, detail: err.message };
+    // A provider outage (5xx) or a dropped connection is worth parking the
+    // reply for: the message is already marked read, so losing it would lose
+    // the answer entirely.
+    if (err instanceof ModelError && (err.status === 0 || err.status >= 500)) {
+      log("model_unavailable", { status: err.status ?? null });
+      return { ok: false, retryable: true };
+    }
     log("model_failed", { status: err?.status ?? null, code: err?.code ?? null });
     return { ok: false };
   }
@@ -411,8 +419,8 @@ async function attemptReply({
 
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const gen = await generate({ model, details, messages: context, target: current, me, ownerName, log });
-    if (gen.rateLimited) {
-      await deferReply({ store, log, env, groupId, target: current, messages: context, retryAfterMs: gen.retryAfterMs, attemptsBefore });
+    if (gen.rateLimited || gen.retryable) {
+      await deferReply({ store, log, env, groupId, target: current, messages: context, retryAfterMs: gen.retryAfterMs ?? null, attemptsBefore });
       return "deferred";
     }
     if (gen.auth) throw new ModelAuthError(gen.detail ?? "model rejected the key");

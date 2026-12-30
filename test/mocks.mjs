@@ -21,6 +21,7 @@ export function startMock() {
       newMessagesOnce: false, // answer 409 new_messages once, storing nothing
       modelRateLimit: null, // seconds for a model 429 (retry-after)
       modelAuthFail: false, // answer 401 from the model
+      modelUnavailable: 0, // answer 503 this many times, then recover
     },
     model: { text: '{"text":"Sounds good, I am in.","tldr":null}' },
   };
@@ -87,6 +88,10 @@ export function startMock() {
       state.modelRequests.push({ path, body: reqBody });
       if (state.behavior.modelAuthFail) {
         return send(401, { error: { code: "invalid_api_key", message: "bad key" } });
+      }
+      if (state.behavior.modelUnavailable > 0) {
+        state.behavior.modelUnavailable -= 1;
+        return send(503, { error: { code: 503, message: "high demand", status: "UNAVAILABLE" } });
       }
       if (state.behavior.modelRateLimit !== null) {
         res.writeHead(429, {
